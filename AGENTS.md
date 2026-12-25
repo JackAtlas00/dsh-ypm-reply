@@ -1,15 +1,15 @@
 # 哈克回函（ypm-reply）· 工作约定
 
-> v0.3 定稿（2026-12-25 用户确认规格；并入第 3、4 轮用户决策；T0 后同步环境事实）。读法：先读本文件；接到任务读 `02-施工单.md` 的「本次任务」+ `01-规格.md` 对应章节，不重读整本。
+> v0.3 定稿（2026-12-25 用户确认规格；并入第 3、4 轮用户决策；T0、T1 后同步事实）。读法：先读本文件；接到任务读 `02-施工单.md` 的「本次任务」+ `01-规格.md` 对应章节，不重读整本。
 > 产品一句话：把一次不得体的派活，在 DSH 对话框里变成**一句体面、能直接发、能截图的人话**；目标（A–E）与发送场合（群聊/私聊）每次由用户自己选；不是职场厚黑学，不是聊天机器人。
 > 命名：中文名「哈克回函」；skill 文件 `.agents/skills/ypm_reply_skill.md`（frontmatter 标识 `ypm-reply-skill`）；插件/仓库 `dsh-ypm-reply`：https://github.com/JackAtlas00/dsh-ypm-reply
 
 ## 现在到哪了
 
-- 已有：`01-规格.md` v0.3 定稿、`02-施工单.md`、`AGENTS.md` v0.3。
-- **T0 已完成并并入 main（PR #1）**；**T1 方法卡库进行中**（分支 `t1/method-cards`）。
-- 尚未创建主 skill 文件 / 脚本 / 插件；T1 产出见施工单 §4 / §6。
-- 下一步：完成 T1 后暂停，等用户指认 T2（**每完成一个 T 暂停汇报**）。
+- 已有：`01-规格.md` v0.3 定稿、`02-施工单.md`、`AGENTS.md` v0.3；T1 方法卡库三文件（`ypm-reply-skill/references/` 下 `hacker-media.md`、`humphrey-crisis.md`、`card-index.md`）。
+- **T0 已完成并并入 main（PR #1）**；**T1 方法卡库已完成**，分支 `t1/method-cards` 已推送，PR #2 待评审（2026-12-25）。
+- 尚未创建主 skill 文件 / 脚本 / 插件。
+- 下一步：等用户评审 T1 / PR #2 并指认 T2（**每完成一个 T 暂停汇报**）。
 
 ## 技术栈
 
@@ -45,7 +45,7 @@ YPM_skill/
    ├─ ypm_reply_skill.md       # 主 skill（flat 文件；frontmatter name: ypm-reply-skill）；≤150 行
    └─ ypm-reply-skill/         # 资源目录（不放 SKILL.md）
       ├─ profile.example.md    # 入库；profile.local.md 运行期由「记我的档」生成，不入库
-      ├─ references/           # hacker-media / humphrey-crisis / tone-rules / guardrails / memes / card-index
+      ├─ references/           # T1 已建：hacker-media.md / humphrey-crisis.md / card-index.md；T3 建 tone-rules / guardrails / memes
       │  └─ cases/erp-group.md # 黄金样例；inbox.md 为 P1、不入库
       └─ scripts/              # P1 才建：read_clipboard.ps1、check_reply.mjs
 ```
@@ -61,7 +61,8 @@ YPM_skill/
 - 主稿用「我/我们」，不用「你们」；不攻击人品、不阴阳怪气；不替用户道歉、不替用户答应没确认的事；群聊照顾围观者，私聊可更短。
 - 事实只写输入/个人档里有的；制度、时限、职级不明 → 不写进主稿，放【发之前】「需你确认」。
 - 方法卡只用编号 H-01…H-08 / M-01 / M-02；卡片必须在 `ypm-reply-skill/references/`，标出处，区分**影视 / 小说 / 转译**；待核的标「待核」。
-- 引文短引（单句 ≤40 词/短句）；不整段抄剧本；「四阶段/三选项」核对到集名后才可进卡。
+- 选卡只用 F-04 映射：H-01…H-07 与 M-01 按表进主卡组 / 辅卡（M-02 不进入输出）；H-08 不作可点选卡，只作所有主稿的通用写法自检；M-02 仅识别、不进输出。
+- 引文短引（逐句计，每句英文 ≤40 词；按句分条，不整段成块抄）；不整段抄剧本；「四阶段/三选项」已核到 S1E6《A Victory for Democracy》（沃顿与汉弗莱交替，以带说话人镜像为准）；书版八条 = 小说版，不采用 1/2/6/7/8。
 - 输出次序固定：`【可发】` → `【短版】` → `【换挡】` → `【发之前】`（可省）→ 一行 `—— H-xx …` → 彩蛋（仅本条出现触发词时）。
 - 【发之前】不写发送场合（生成前已选）；只写需确认的事实/禁忌，0–2 条。
 - 彩蛋定死「仅本条点名才出」：触发词只有 `来点彩蛋` 或 `r/ypm`（大小写不敏感；带方括号写成【来点彩蛋】【r/ypm】同样算；只出现「彩蛋」二字不算）；本条出现才在包末加 1 行（≤40 字）；旧说法「来点剧梗」「彩蛋」「r/YesMinister 一下」不再触发；不设档案开关，永不进主稿。
@@ -93,10 +94,15 @@ YPM_skill/
 | 外部读不到 `$env:DSH_INSTALL_DIR\package.json`（app.asar 虚拟路径） | 用 `cordis_inspect` → host/Runtime/getVersion | 外部 `Test-Path` / 读 package.json | asar 是虚拟路径 | 返回 0.3.0-rc.5 |
 | 剪贴板是 Chrome 富文本 | 测前快照 UnicodeText + HTML Format，测后用 `DataObject` 恢复并校验 SHA256 | 直接 `Set-Clipboard` 覆盖（会丢原文） | 剪贴板含多种格式 | 恢复后长度/哈希一致 |
 | WinForms 剪贴板需 STA | `powershell.exe -NoProfile -STA -EncodedCommand ...` | 未验证 pwsh 工具默认 STA | WinForms 剪贴板 API 依赖 STA | A4/A5 PASS |
+| 引文说话人 / 受教者凭记忆或二手归名写错（「哈克教伯纳德」「整段沃顿」） | 回剧本 + 带说话人镜像逐条核；书版场景（教伯纳德）不混入影视卡 | 凭记忆、只引 springfield（无说话人标签） | 影视 vs 小说场景不同；转录有简写 | 审核子代理 + 逐句对照 |
+| 卡片写「不进入输出」却在转译里给可发建议（M-02） | 「仅识别」卡只写识别，不给建议句 | 转译里顺手写「请对方补…」 | 与 M-02 定位冲突 | 盲读 + 审核 |
+| 连续短引若按段计会超 40 词（M-01 四步 54 词） | 页首写「逐句计」并在来源处注明按句分条 | 只按单句看、不说明 | 规则写「单句 ≤40 词」 | 审核提示；要按段计须删减 |
+| 纯 .md 变更 OCR 又 skipped（selected=0） | 先 preview 看 reviewableCount；改人工对账 + 独立审核子代理 | 直接跑正式 review | OCR 只选代码扩展名 | 记 session 与 skipped 原因 |
 
 ### 待确认（只碰过一次或还没试）
 
-- 「四阶段/三选项」的准确集名（T1 核）。
+- 规格待拍板三项（见施工单 §5.3）：D-03「句模」vs「职场转译」；F-04「1 张主卡」vs 主卡列双卡；附录 A / E-06 的「待核」旧字样。
+- 已验（T1，见施工单 §4 / §5.1）：四阶段 / 三选项 = S1E6《A Victory for Democracy》（沃顿与汉弗莱交替）；S2E2 / S2E8 / S1E2 引文回剧本核对；书版八条 = 小说版；纯 .md 的 `ocr_review` 仍 skipped（改人工对账 + 审核子代理）。
 - 已验（T0，见施工单 §4 / §5.1）：flat skill 被发现/加载（`ypm-probe`）；`ELECTRON_RUN_AS_NODE=1` + `$env:DSH_NODE_EXECUTABLE` 取 Node v24.22.3；`Get-Clipboard -Raw` 文本往返；WinForms STA `Clipboard.GetImage()` 64×32 位图；模型可读 ERP 截图。
 - 已决（2026-12-25 第 3、4 轮，见规格 §10）：名字、无默认目标、允许「记我的档」、生成前二选一发送场合、彩蛋仅点名；第 4 轮确认前两项，并把彩蛋触发词定为 `来点彩蛋` / `r/ypm`。
 
@@ -119,7 +125,7 @@ YPM_skill/
 3. 四条红线过了吗？有没有写截图里没有的制度/时限/职级？有没有同事名或私聊内容？
 4. 改档是否只在用户说「记我的档」时发生？个人档有没有混入目标/场合/彩蛋字段？
 5. 改了哪些文件、有没有越出本 T「只做」？施工单的现状/验收记录对得上磁盘吗？
-6. 引用的集名/台词/版本核对了吗？未核的标「待核」了吗？
+6. 引用的集名/台词/版本核对了吗？影视 / 小说不混、说话人按带说话人来源？未核的标「待核」了吗？
 
 ## 补充
 
