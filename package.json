@@ -1,0 +1,68 @@
+{
+  "name": "dsh-ypm-reply",
+  "version": "0.1.0",
+  "description": "A DSH plugin that packages the ypm-reply-skill and adds a three-choice in-conversation reply window.",
+  "type": "module",
+  "license": "MIT",
+  "author": "JackAtlas00",
+  "homepage": "https://github.com/JackAtlas00/dsh-ypm-reply#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JackAtlas00/dsh-ypm-reply.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JackAtlas00/dsh-ypm-reply/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "ypm-reply",
+    "skill"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "lib/*.js",
+    "locale/*.json",
+    "icon.svg",
+    ".agents/skills/ypm_reply_skill.md",
+    ".agents/skills/ypm-reply-skill/profile.example.md",
+    ".agents/skills/ypm-reply-skill/references/card-index.md",
+    ".agents/skills/ypm-reply-skill/references/tone-rules.md",
+    ".agents/skills/ypm-reply-skill/references/guardrails.md",
+    ".agents/skills/ypm-reply-skill/references/hacker-media.md",
+    ".agents/skills/ypm-reply-skill/references/humphrey-crisis.md",
+    ".agents/skills/ypm-reply-skill/references/memes.md",
+    ".agents/skills/ypm-reply-skill/references/cases/erp-group.md",
+    ".agents/skills/ypm-reply-skill/scripts/*"
+  ],
+  "engines": {
+    "node": ">=22.8.0",
+    "dsh": "^0.3.0-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

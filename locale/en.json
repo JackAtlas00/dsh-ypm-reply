@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Hacker's Reply",
+    "description": "Turns a clumsy workplace request into a polished, copy-ready Chinese reply. Open the Hacker's Reply window below the composer and choose this request's reasoning effort (low / high), venue (group / private), and goal (A–E) yourself; each choice starts unselected with no default and all are required. The window sends your pasted words to the current session's model once per generation and shows the result for manual copying. The generated result is written to the session's command record, without recording the original wording as command arguments. The window itself does not read or write a personal profile, read the clipboard or screen, auto-send, or change DSH defaults, the session's model setting, or your DSH profile. The bundled ypm-reply-skill (including its scripts) may read its optional profile.local.md when invoked in a normal conversation, writes it only with your explicit permission, and runs its clipboard script only when you explicitly ask it to read the clipboard. Window labels follow DSH's Chinese/English setting; host-side error messages and generated replies are in Chinese. Disabling or removing the plugin removes its window and bundled skill but does not erase existing session records or text you copied."
+  }
+}
