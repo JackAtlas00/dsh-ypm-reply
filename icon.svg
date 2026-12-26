@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Hacker's Reply">
+  <rect width="64" height="64" rx="15" fill="#17231f"/>
+  <rect x="11" y="16" width="42" height="28" rx="6" fill="#f4efdf"/>
+  <path d="M12 21.5 32 36l20-14.5" fill="none" stroke="#17231f" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M42 42.5 50.5 46 42 49.5v-7Z" fill="#f4efdf"/>
+  <circle cx="49.5" cy="46" r="7" fill="#c9a642" stroke="#17231f" stroke-width="2.2"/>
+  <path d="m46.5 46 2 2 3.8-4" fill="none" stroke="#17231f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
