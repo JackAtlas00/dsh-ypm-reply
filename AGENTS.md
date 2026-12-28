@@ -123,6 +123,7 @@ YPM_skill/
 | T8：想每请求换 reasoning effort 时改 `llm/stream` 参数或 `agent.model.select()` | 用 `ctx.llm.stream` 的 `reasoningEffort` 本次覆盖；provider/model 取 `invocation.agent.model.current()`，不调用 `select()` | 改已 prepared 的选项会被 adapter 校验拒绝；`select()` 会写会话模型事件（改持久选择） | 只允许本次请求覆盖，F-11 要「不改全局 / 用户 profile」 | E2E 结果后底栏仍显示 High；模型事件无新增 |
 | T8：`apply_patch` 会拿掉 `.ps1` 的 UTF-8 BOM → PS 5.1 读中文乱码 | 改完用字节检查确认 EF BB BF，丢了用 `[IO.File]::WriteAllBytes` 前缀回填 | 依赖 edit 工具保留 BOM | 该工具按文本处理会丢 BOM | `[IO.File]::ReadAllBytes` 前三字节 EF BB BF |
 | T8：沙箱下 `node --test` 的 spawn EPERM；旧 Node 不认 `--test-isolation` | 先分清是沙箱子进程限制还是代码；切到允许子进程的权限再跑默认 `node --test` | 把 `--test-isolation=none` 当长期方案 | Node 22.8 无此旗标，最终 package `npm test` 不依赖它 | 101/101 pass |
+| 2026-12-27 v0.2.0 阶段3：`client.test.js` 看似在 #72 后挂起，实际是 `assert.equal(document.activeElement, textareaHost)` 失败后 Node 格式化 harness 的循环引用大对象，内存涨到约 10.8 GB；`job_kill` 后 `node` 子进程仍残留 | 断言前把对象变成稳定标识或布尔值（如 `active === textarea`），失败消息只带短文本；测试限时限内存；停止后 `Get-Process node` 复核并强制结束残留 PID | 用 `job_kill` 就以为子进程已死；让 `assert.equal` 直接吞整个 host/harness DOM 对象；未定位就重跑全量测试 | `ps`/`assert` 差异输出会序列化循环结构；PowerShell 的 `job_kill` 只结束外层作业，子进程可能成为孤儿 | 复现脚本不再触发内存暴涨；测试正常失败退出；`job_list` 与 `Get-Process node` 均无残留 |
 ### 待确认（只碰过一次或还没试）
 
 - 已决（2026-12-25 用户批准，规格 v0.4）：§5.3 三项——D-03 数据字典改「职场转译」等；F-04 改「1 组主卡（1–2 张，按映射表）+ 0–2 张辅卡」、方法依据只列主卡组（1–2 张卡）；附录 A / E-06 去掉「待核」，写明沃顿与汉弗莱交替。用户认可改动后（规格 v0.5）：规格里去任务编号/进度引用（只在施工单管理）；给 M-02 开唯一彩蛋例外（E-06 恢复）；§6.5 更软口径对齐。

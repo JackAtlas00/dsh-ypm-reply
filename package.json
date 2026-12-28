@@ -1,7 +1,7 @@
 {
   "name": "dsh-ypm-reply",
-  "version": "0.1.0",
-  "description": "A DSH plugin that packages the ypm-reply-skill and adds a three-choice in-conversation reply window.",
+  "version": "0.2.0",
+  "description": "A DSH plugin that packages the ypm-reply-skill and adds a dedicated reply workspace page.",
   "type": "module",
   "license": "MIT",
   "author": "JackAtlas00",
@@ -26,6 +26,10 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./core": "./core/index.js",
+    "./adapters/dsh-host": "./adapters/dsh-host/index.js",
+    "./adapters/*": "./adapters/*",
+    "./lib/*.js": "./lib/*.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
@@ -34,6 +38,8 @@
   "files": [
     "index.js",
     "client.js",
+    "core",
+    "adapters",
     "cordis.patch.yml",
     "lib/*.js",
     "locale/*.json",
@@ -50,8 +56,24 @@
     ".agents/skills/ypm-reply-skill/scripts/*"
   ],
   "engines": {
-    "node": ">=22.8.0",
-    "dsh": "^0.3.0-rc.5"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.4.0-rc.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-client-ui-layout": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-session": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.4.0-rc.1"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-client-ui-layout": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-session": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-sidebar": {
+      "optional": true
+    }
   },
   "dsh": {
     "bundle": {
@@ -61,7 +83,9 @@
       "platform": "web",
       "immediately": true,
       "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation"
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-session"
       ]
     }
   }

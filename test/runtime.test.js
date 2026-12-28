@@ -20,7 +20,7 @@ const VALID = {
 };
 
 const assets = Object.freeze({
-  skillBody: '# 主 skill\n正文标记 SKILL_BODY',
+  skillBody: '# 主 skill\n正文标记 SKILL_BODY\n\n## 10. 案例沉淀\n插件不执行此流程。',
   references: Object.freeze([
     Object.freeze({ label: '参考：一号', content: '参考正文 REF_ONE' }),
     Object.freeze({ label: '参考：二号', content: '参考正文 REF_TWO' }),
@@ -74,7 +74,7 @@ function withTempRoot(fn) {
 }
 
 function writeFixture(root, overrides = {}) {
-  const skill = overrides.skill ?? '---\nname: ypm-reply-skill\ndescription: 测试用描述\n---\n# 正文\n';
+  const skill = overrides.skill ?? '---\nname: ypm-reply-skill\ndescription: 测试用描述\n---\n# 正文\n\n## 10. 案例沉淀\n';
   const refs = overrides.refs ?? {
     'card-index.md': 'card',
     'tone-rules.md': 'tone',
@@ -97,7 +97,7 @@ test('loadAssets validates the packaged skill frontmatter and non-empty files', 
     writeFixture(root);
     const loaded = loadAssets(root);
     assert.equal(loaded.skillDescription, '测试用描述');
-    assert.equal(loaded.skillBody, '# 正文');
+    assert.equal(loaded.skillBody, '# 正文\n\n## 10. 案例沉淀');
     assert.equal(loaded.references.length, 6);
     assert.equal(loaded.memes, 'memes');
   });
@@ -120,17 +120,55 @@ test('loadAssets reads folded, literal and plain multiline descriptions', () => 
   for (const [description, expected] of [
     ['description: >\n  第一行\n  第二行', '第一行 第二行'],
     ['description: >\n  第一行\n  第二行\n\n  第三段', '第一行 第二行\n第三段'],
+    ['description: >2\n  第一行\n  第二行', '第一行 第二行'],
+    ['description: |2\n  第一行\n  第二行', '第一行\n第二行'],
+    ['description: >-2\n  第一行\n  第二行', '第一行 第二行'],
     ['description: |\n  第一行\n  第二行', '第一行\n第二行'],
     ['description: 第一行\n  第二行', '第一行 第二行'],
     ['description:\n  第一行\n  第二行', '第一行 第二行'],
   ]) {
     withTempRoot((root) => {
       writeFixture(root, {
-        skill: `---\nname: ypm-reply-skill\n${description}\n---\n# 正文\n`,
+        skill: `---\nname: ypm-reply-skill\n${description}\n---\n# 正文\n\n## 10. 案例沉淀\n`,
       });
       assert.equal(loadAssets(root).skillDescription, expected);
     });
   }
+});
+
+test('loadAssets rejects a main skill whose excluded section heading is missing or renamed', () => {
+  for (const [label, heading] of [
+    ['missing', ''],
+    ['renamed', '\n## 10. 案例归档\n'],
+    ['demoted', '\n### 10. 案例沉淀\n'],
+  ]) {
+    withTempRoot((root) => {
+      writeFixture(root, {
+        skill: `---\nname: ypm-reply-skill\ndescription: x\n---\n# 正文\n${heading}`,
+      });
+      assert.throws(
+        () => loadAssets(root),
+        /缺少插件边界引用的章节标题.*10\. 案例沉淀/u,
+        label,
+      );
+    });
+  }
+});
+
+test('collectReply refuses assets whose main skill lost an excluded section heading', async () => {
+  const model = { provider: 'p', model: 'm' };
+  const llm = streamOf([finish('stop')], () => {
+    throw new Error('llm.stream must not be called');
+  });
+  await assert.rejects(
+    () => collectReply({
+      llm,
+      model,
+      payload: VALID,
+      assets: { ...assets, skillBody: '# 主 skill\n正文标记 SKILL_BODY' },
+    }),
+    /缺少插件边界引用的章节标题.*10\. 案例沉淀/u,
+  );
 });
 
 test('collectReply sends exactly one text-only request with the chosen effort', async () => {
@@ -295,7 +333,7 @@ test('collectReply stops before the model call when already aborted', async () =
   assert.equal(called, false);
 });
 
-test('collectReply treats a missing llm.stream as an unexpected runtime error', async () => {
+test('collectReply turns a missing llm.stream into a safe model-runtime error', async () => {
   await assert.rejects(
     () => collectReply({
       llm: {},
@@ -303,10 +341,91 @@ test('collectReply treats a missing llm.stream as an unexpected runtime error', 
       payload: VALID,
       assets,
     }),
-    error => error instanceof Error
-      && !(error instanceof ModelReplyError)
-      && /llm 运行时缺少 stream 方法/u.test(error.message),
+    error => error instanceof ModelReplyError
+      && error.message === '模型运行时不可用，请检查 DSH 的模型配置后重试。',
   );
+});
+
+test('collectReply surfaces the first error chunk, and treats an abort chunk as cancellation', async () => {
+  const model = { provider: 'p', model: 'm' };
+  await assert.rejects(
+    () => collectReply({
+      llm: streamOf([
+        text('【可发】\n半截'),
+        { type: 'error', error: { code: 'E_STREAM', message: 'provider-secret' } },
+        text('后文不应覆盖首个错误'),
+        finish('stop'),
+      ]),
+      model,
+      payload: VALID,
+      assets,
+    }),
+    error => error instanceof ModelReplyError
+      && /模型调用失败（E_STREAM）。/u.test(error.message)
+      && !error.message.includes('provider-secret'),
+  );
+  await assert.rejects(
+    () => collectReply({
+      llm: streamOf([text('【可发】\n半截'), { type: 'abort' }, finish('stop')]),
+      model,
+      payload: VALID,
+      assets,
+    }),
+    error => error instanceof ModelReplyError && /已取消生成/u.test(error.message),
+  );
+});
+
+test('collectReply normalizes error chunk payloads without code or message fields', async () => {
+  const model = { provider: 'p', model: 'm' };
+  const cases = [
+    [{ type: 'error', failure: { message: 'rate limit exceeded' } }, /限流或额度不足/u],
+    [{ type: 'error', failure: 'rate limit exceeded' }, /限流或额度不足/u],
+    [{ type: 'error', message: 'rate limit exceeded' }, /限流或额度不足/u],
+  ];
+  for (const [chunk, pattern] of cases) {
+    await assert.rejects(
+      () => collectReply({
+        llm: streamOf([text('【可发】\n半截'), chunk, finish('stop')]),
+        model,
+        payload: VALID,
+        assets,
+      }),
+      error => error instanceof ModelReplyError && pattern.test(error.message),
+    );
+  }
+});
+
+test('collectReply validates the request payload and packaged assets before touching the model', async () => {
+  const model = { provider: 'p', model: 'm' };
+  const llm = streamOf([finish('stop')], () => { throw new Error('llm.stream must not be called'); });
+  for (const payload of [
+    null,
+    undefined,
+    {},
+    { ...VALID, text: '' },
+    { ...VALID, text: '   ' },
+    { ...VALID, effort: 'max' },
+    { ...VALID, occasion: 'dm' },
+    { ...VALID, target: 'F' },
+  ]) {
+    await assert.rejects(
+      () => collectReply({ llm, model, payload, assets }),
+      error => error instanceof ModelReplyError && /缺少有效的内容或选项/u.test(error.message),
+    );
+  }
+  for (const brokenAssets of [
+    null,
+    {},
+    { ...assets, references: 'not-an-array' },
+    { ...assets, references: [null] },
+    { ...assets, references: [{ label: 'ok', content: 42 }] },
+    { ...assets, memes: 42 },
+  ]) {
+    await assert.rejects(
+      () => collectReply({ llm, model, payload: VALID, assets: brokenAssets }),
+      error => error instanceof ModelReplyError && /插件资源不完整/u.test(error.message),
+    );
+  }
 });
 
 test('collectReply rejects an unusable model reply with a user-facing error', async () => {
@@ -343,6 +462,25 @@ test('describeModelFailure shows only a short code and never provider prose', ()
     describeModelFailure({ message: 'does not support reasoning effort' }, 'high'),
     /推理档 high/u,
   );
+  for (const failure of [
+    { message: 'reasoning_effort is not supported' },
+    { code: 'reasoning_effort' },
+    { code: 'unsupported_reasoning_effort' },
+    { code: 'INVALID_REASONING_EFFORT' },
+    { message: 'unsupported_reasoning_effort' },
+    { code: 'reasoning_effort_not_supported' },
+    { code: 'EFFORT_NOT_SUPPORTED' },
+    { code: 'reasoning_effort_not_available' },
+    { message: 'EFFORT_NOT_SUPPORTED' },
+    { message: 'reasoning_effort_not_available' },
+    { code: 'EFFORT_DOES_NOT_SUPPORT' },
+  ]) {
+    assert.match(
+      describeModelFailure(failure, 'high'),
+      /推理档 high/u,
+      JSON.stringify(failure),
+    );
+  }
   assert.match(describeModelFailure({ message: 'authentication failed' }), /认证失败/u);
   assert.match(describeModelFailure({ code: 'UnauthorizedError' }), /认证失败/u);
   assert.match(describeModelFailure({ message: 'not authenticated' }), /认证失败/u);
@@ -366,6 +504,9 @@ test('describeModelFailure does not over-classify ordinary provider prose', () =
     'Failed to generate an author profile after effort estimate',
     'connection failed after three efforts; unknown host',
     'reasoning effort tracking invalidated by retry',
+    'reasoning_effort_invalidated_by_retry',
+    'EFFORT_UNKNOWNING',
+    'effort_notification_sent',
   ]) {
     assert.equal(
       describeModelFailure({ code: 'E_PLAIN', message }),
@@ -377,4 +518,95 @@ test('describeModelFailure does not over-classify ordinary provider prose', () =
     describeModelFailure({ code: 'E4290', message: 'quotation service returned E4290' }),
     '模型调用失败（E4290）。',
   );
+  for (const message of [
+    'model id gateway-403-pro answered successfully',
+    'usage report shows 4290 tokens consumed',
+    'the header x-4290 was returned',
+  ]) {
+    assert.equal(
+      describeModelFailure({ code: 'E_PLAIN', message }),
+      '模型调用失败（E_PLAIN）。',
+      message,
+    );
+  }
+});
+
+test('describeModelFailure recognizes explicit HTTP status wording only at word boundaries', () => {
+  for (const [failure, expected] of [
+    [{ code: 'HTTP_403', message: 'secret' }, /认证失败/u],
+    [{ message: 'HTTP status: 401' }, /认证失败/u],
+    [{ message: 'upstream returned code 429' }, /限流或额度不足/u],
+    [{ message: 'status=429' }, /限流或额度不足/u],
+    [{ message: 'HTTP 429 Too Many Requests' }, /限流或额度不足/u],
+  ]) {
+    assert.match(describeModelFailure(failure), expected, JSON.stringify(failure));
+  }
+});
+
+test('describeModelFailure recognizes ERR and error prefixed numeric codes', () => {
+  for (const failure of [
+    { code: 'ERR_401' },
+    { code: 'ERR_403', message: '' },
+    { code: 'err_401' },
+    { code: 'ERR-401' },
+    { message: 'ERR_401' },
+    { code: 'ERROR_401' },
+    { code: 'ERRCODE_403' },
+    { code: 'error 401' },
+  ]) {
+    assert.match(describeModelFailure(failure), /认证失败/u, JSON.stringify(failure));
+  }
+  for (const failure of [
+    { code: 'ERR_429' },
+    { code: 'err_429' },
+    { code: 'ERR-429' },
+    { message: 'ERR_429' },
+    { code: 'error429' },
+    { code: 'ERR_CODE_429' },
+    { message: 'err: 429' },
+    { message: 'error code 429' },
+  ]) {
+    assert.match(describeModelFailure(failure), /限流或额度不足/u, JSON.stringify(failure));
+  }
+});
+
+test('describeModelFailure recognizes normalized camelCase HTTP status codes', () => {
+  for (const failure of [
+    { code: 'HttpError401' },
+    { code: 'HTTPError403' },
+    { message: 'HttpError401' },
+    { message: 'Error403' },
+  ]) {
+    assert.match(describeModelFailure(failure), /认证失败/u, JSON.stringify(failure));
+  }
+  for (const failure of [
+    { code: 'HttpError429' },
+    { message: 'HttpError429' },
+    { code: 'httpError429' },
+  ]) {
+    assert.match(describeModelFailure(failure), /限流或额度不足/u, JSON.stringify(failure));
+  }
+});
+
+test('describeModelFailure does not treat err-like words as status codes without the full code', () => {
+  for (const message of [
+    'error page total 401 hits',
+    'errors 429 were logged',
+    'interr 401 occurred',
+    'error 4010 tokens consumed',
+    'errata 403 entries listed',
+  ]) {
+    assert.equal(
+      describeModelFailure({ code: 'E_PLAIN', message }),
+      '模型调用失败（E_PLAIN）。',
+      message,
+    );
+  }
+  for (const code of ['MERR_401', 'NOTERR_429', 'E_ERR_4010']) {
+    assert.equal(
+      describeModelFailure({ code, message: '' }),
+      `模型调用失败（${code}）。`,
+      code,
+    );
+  }
 });

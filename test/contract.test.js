@@ -74,6 +74,15 @@ test('parseGeneratePayload rejects a raw input that is not a JSON object', () =>
   }
 });
 
+test('parseGeneratePayload names the page in its selection reminder', () => {
+  assert.throws(
+    () => parseGeneratePayload('not json'),
+    error => error instanceof PluginInputError
+      && error.code === 'BAD_PAYLOAD'
+      && error.message === '请在「哈克回函」页面中选齐三项并填写原话后再生成。',
+  );
+});
+
 test('parseGeneratePayload rejects an oversized raw payload before JSON parsing', () => {
   assert.throws(
     () => parseGeneratePayload('x'.repeat(MAX_INPUT_CHARS * 12 + 1025)),
@@ -180,6 +189,24 @@ test('normalizeReply only accepts the marker as a standalone line', () => {
   ].join('\n');
   assert.equal(normalizeReply(raw), '【可发】\n您好，我确认一下排期。');
   assert.equal(normalizeReply('前言\n【可发】  \n您好，我确认一下排期。'), '【可发】  \n您好，我确认一下排期。');
+});
+
+test('normalizeReply prefers a column-zero marker over an earlier indented example marker', () => {
+  const raw = [
+    '格式示例：',
+    '  【可发】',
+    '这是示例正文。',
+    '',
+    '【可发】',
+    '您好，我确认一下排期。',
+  ].join('\n');
+  assert.equal(normalizeReply(raw), '【可发】\n您好，我确认一下排期。');
+
+  assert.equal(
+    normalizeReply('  说明：\n  【可发】\n您好，我确认一下排期。'),
+    '【可发】\n您好，我确认一下排期。',
+    'a wholly indented reply still falls back to the indented marker',
+  );
 });
 
 test('the marker accepts non-ASCII horizontal whitespace and effort checks reject inherited names', () => {
@@ -291,6 +318,361 @@ test('normalizeReply drops a trailing orphan closing fence after a later contrac
   assert.equal(
     normalizeReply('【可发】\n主稿\n\n【短版】\n短稿\n```\n以上，请查收。'),
     '【可发】\n主稿\n\n【短版】\n短稿',
+  );
+});
+
+test('normalizeReply only treats contract block headings as section starts when a fence closes a wrapper', () => {
+  for (const ending of ['——H-04 抓一个词', '彩蛋：对应 H-05', '说明 : 仅供确认']) {
+    const raw = [
+      '【可发】',
+      '```',
+      '您好，我确认一下排期。',
+      '```',
+      ending,
+      '```',
+      '以上，请查收。',
+    ].join('\n');
+    assert.equal(
+      normalizeReply(raw),
+      ['【可发】', '您好，我确认一下排期。', ending].join('\n'),
+      ending,
+    );
+  }
+});
+
+test('normalizeReply keeps an inner quotation fence and drops the wrapper postscript', () => {
+  const raw = ['【可发】', '```', '```', '引用', '```', '后记', '```', '以上请查收'].join('\n');
+  assert.equal(
+    normalizeReply(raw),
+    ['【可发】', '```', '引用', '```', '后记'].join('\n'),
+  );
+});
+
+test('normalizeReply treats a quoted wrapper body as content when dropping its closing fence postscript', () => {
+  const raw = ['【可发】', '```', '```', '引用', '```', '```', '以上请查收'].join('\n');
+  assert.equal(
+    normalizeReply(raw),
+    ['【可发】', '```', '引用', '```'].join('\n'),
+  );
+});
+
+test('normalizeReply keeps a paired fence that quotes text inside one contract block', () => {
+  const raw = [
+    '【可发】',
+    '您好，',
+    '```',
+    '请先确认这句原话：',
+    '“这份材料你抽空弄一下。”',
+    '```',
+    '确认后我就按排期推进。',
+    '',
+    '【短版】',
+    '我想先确认一下这句话怎么理解。',
+    '',
+    '—— H-05 反问把球踢回',
+  ].join('\n');
+  assert.equal(normalizeReply(raw), raw);
+});
+
+test('normalizeReply preserves a fenced quotation nested inside a wrapper fence', () => {
+  const raw = [
+    '【可发】',
+    '```',
+    '王哥，你发的',
+    '```sql',
+    'SELECT 1',
+    '```',
+    '这段我看过了',
+    '```',
+  ].join('\n');
+  assert.equal(
+    normalizeReply(raw),
+    [
+      '【可发】',
+      '王哥，你发的',
+      '```sql',
+      'SELECT 1',
+      '```',
+      '这段我看过了',
+    ].join('\n'),
+  );
+});
+
+test('normalizeReply drops empty repeated fence pairs after a reply', () => {
+  assert.equal(
+    normalizeReply('【可发】\n主稿\n```\n```'),
+    '【可发】\n主稿',
+  );
+  assert.equal(
+    normalizeReply('【可发】\n```\n主稿\n```\n```'),
+    '【可发】\n主稿',
+  );
+  assert.equal(
+    normalizeReply('【可发】\n主稿\n```\n\n```'),
+    '【可发】\n主稿',
+  );
+});
+
+test('normalizeReply drops commentary after a wrapper block and keeps a fenced later block', () => {
+  const raw = [
+    '【可发】',
+    '```',
+    '主稿',
+    '```',
+    '以上请查收',
+    '',
+    '【短版】',
+    '```',
+    '短稿',
+    '```',
+  ].join('\n');
+  assert.equal(
+    normalizeReply(raw),
+    '【可发】\n主稿\n\n【短版】\n短稿',
+  );
+});
+
+test('normalizeReply keeps every contract block that follows commentary after a wrapper block', () => {
+  const raw = [
+    '【可发】',
+    '```',
+    '主稿',
+    '```',
+    '以上请查收',
+    '',
+    '【短版】',
+    '短稿',
+    '',
+    '【换挡】',
+    '换挡一',
+    '换挡二',
+    '',
+    '—— H-05 反问把球踢回',
+  ].join('\n');
+  assert.equal(
+    normalizeReply(raw),
+    [
+      '【可发】',
+      '主稿',
+      '',
+      '【短版】',
+      '短稿',
+      '',
+      '【换挡】',
+      '换挡一',
+      '换挡二',
+      '',
+      '—— H-05 反问把球踢回',
+    ].join('\n'),
+  );
+});
+
+test('normalizeReply drops commentary after a multi-block wrapper and keeps the next block', () => {
+  const raw = [
+    '【可发】',
+    '```',
+    '主稿',
+    '',
+    '【短版】',
+    '短稿',
+    '```',
+    '以上请查收',
+    '',
+    '【换挡】',
+    '换挡一',
+    '换挡二',
+  ].join('\n');
+  assert.equal(
+    normalizeReply(raw),
+    [
+      '【可发】',
+      '主稿',
+      '',
+      '【短版】',
+      '短稿',
+      '',
+      '【换挡】',
+      '换挡一',
+      '换挡二',
+    ].join('\n'),
+  );
+});
+
+test('normalizeReply drops commentary after a body-text orphan fence and keeps later blocks', () => {
+  const raw = [
+    '【可发】',
+    '主稿',
+    '```',
+    '以上请查收',
+    '',
+    '【短版】',
+    '短稿',
+  ].join('\n');
+  assert.equal(
+    normalizeReply(raw),
+    '【可发】\n主稿\n\n【短版】\n短稿',
+  );
+});
+
+test('normalizeReply keeps a method note that follows a wrapper postscript', () => {
+  const raw = [
+    '【可发】',
+    '```',
+    '主稿',
+    '```',
+    '以上请查收',
+    '',
+    '—— H-05 反问把球踢回',
+  ].join('\n');
+  assert.equal(
+    normalizeReply(raw),
+    '【可发】\n主稿\n\n—— H-05 反问把球踢回',
+  );
+});
+
+test('normalizeReply does not pair a later block wrapper fence as quotation when the opener is empty', () => {
+  const raw = [
+    '【可发】',
+    '```',
+    '```',
+    '【短版】',
+    '短稿',
+    '```',
+  ].join('\n');
+  assert.equal(
+    normalizeReply(raw),
+    '【可发】\n【短版】\n短稿',
+  );
+});
+
+test('normalizeReply drops commentary after an empty wrapper and keeps later blocks', () => {
+  assert.throws(
+    () => normalizeReply(['【可发】', '```', '```', '以上请查收'].join('\n')),
+    error => error instanceof PluginFormatError && error.code === 'INVALID_REPLY',
+  );
+  assert.equal(
+    normalizeReply([
+      '【可发】',
+      '```',
+      '```',
+      '以上请查收',
+      '',
+      '【短版】',
+      '短稿',
+      '',
+      '—— H-05 反问把球踢回',
+    ].join('\n')),
+    [
+      '【可发】',
+      '【短版】',
+      '短稿',
+      '',
+      '—— H-05 反问把球踢回',
+    ].join('\n'),
+  );
+  assert.equal(
+    normalizeReply([
+      '【可发】',
+      '```',
+      '```',
+      '以上请查收',
+      '【短版】',
+      '短稿',
+    ].join('\n')),
+    '【可发】\n【短版】\n短稿',
+  );
+  assert.equal(
+    normalizeReply([
+      '【可发】',
+      '主稿',
+      '',
+      '【短版】',
+      '```',
+      '```',
+      '以上请查收',
+    ].join('\n')),
+    '【可发】\n主稿\n\n【短版】',
+  );
+  assert.equal(
+    normalizeReply(['【可发】', '```', '```', '—— H-05 反问把球踢回'].join('\n')),
+    '【可发】\n—— H-05 反问把球踢回',
+  );
+  assert.throws(
+    () => normalizeReply(['【可发】', '```', '```'].join('\n')),
+    error => error instanceof PluginFormatError && error.code === 'INVALID_REPLY',
+  );
+});
+
+test('normalizeReply keeps a bracket-led body line such as an announcement as body text', () => {
+  assert.equal(
+    normalizeReply([
+      '【可发】',
+      '【群公告】明天交报表',
+      '```',
+      '以上请查收',
+    ].join('\n')),
+    '【可发】\n【群公告】明天交报表',
+  );
+  assert.equal(
+    normalizeReply([
+      '【可发】',
+      '```',
+      '主稿',
+      '```',
+      '【群公告】明天交报表',
+      '```',
+      '以上请查收',
+    ].join('\n')),
+    '【可发】\n主稿\n【群公告】明天交报表',
+  );
+});
+
+test('normalizeReply keeps a spaced bracket-led body line as body text', () => {
+  assert.equal(
+    normalizeReply([
+      '【可发】',
+      '【群公告】 明天交报表',
+      '```',
+      '以上请查收',
+    ].join('\n')),
+    '【可发】\n【群公告】 明天交报表',
+  );
+  assert.equal(
+    normalizeReply([
+      '【可发】',
+      '```',
+      '主稿',
+      '```',
+      '【群公告】 明天交报表',
+      '```',
+      '以上请查收',
+    ].join('\n')),
+    '【可发】\n主稿\n【群公告】 明天交报表',
+  );
+});
+
+test('normalizeReply still treats a contract heading with trailing whitespace as a heading', () => {
+  assert.equal(
+    normalizeReply([
+      '【可发】',
+      '主稿',
+      '【短版】   ',
+      '```',
+      '短稿',
+      '```',
+    ].join('\n')),
+    '【可发】\n主稿\n【短版】   \n短稿',
+  );
+  assert.equal(
+    normalizeReply([
+      '【可发】',
+      '```',
+      '```',
+      '【短版】   ',
+      '短稿',
+      '```',
+    ].join('\n')),
+    '【可发】\n【短版】   \n短稿',
   );
 });
 
